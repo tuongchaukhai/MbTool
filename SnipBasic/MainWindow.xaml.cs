@@ -1,9 +1,8 @@
-﻿using System;
+using System;
 using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Threading.Tasks;
@@ -22,10 +21,10 @@ namespace SnipBasic
         public MainWindow()
         {
             InitializeComponent();
-            this.Top = 250;
-            this.Left = 1100;
             MyDataGrid = myDataGrid;
             myDataGrid.ItemsSource = PhoneData.phoneList;
+            PhoneData.phoneList.CollectionChanged += PhoneList_CollectionChanged;
+            UpdateUiSummary();
             timerProcess.Tick += TimerProcess_Tick;
             timerProcess.Start();
             Closed += MainWindow_Closed;
@@ -82,6 +81,7 @@ namespace SnipBasic
         private void MainWindow_Closed(object sender, EventArgs e)
         {
             timerProcess.Stop();
+            PhoneData.phoneList.CollectionChanged -= PhoneList_CollectionChanged;
             foreach (var phone in PhoneData.phoneList.ToArray())
             {
                 PhoneData.phoneList.Remove(phone);
@@ -89,53 +89,38 @@ namespace SnipBasic
             }
         }
 
-        private void myDataGrid_SizeChanged(object sender, SizeChangedEventArgs e) //mỗi khi cái datagrid thay đổi size (thêm 1 dòng sẽ thay đổi height) thì: 
+        private void PhoneList_CollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
-            double gridWidth = myDataGrid.ActualWidth; //lấy width của myDataGrid
-            double gridHeight = myDataGrid.ActualHeight; //lấy height
-            double windowWidth = gridWidth + 40;
-            double windowHeight = gridHeight + 95;
-
-            this.Width = windowWidth; //this tức là cái width của form này
-            this.Height = windowHeight;
-
-            this.Title = "SnipBasic | ĐANG BẬT: " + PhoneData.phoneList.Count + "   TABS";
+            UpdateUiSummary();
         }
 
-        private void btnAction_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        private void UpdateUiSummary()
         {
-
-            var phone = ((Label)sender).Tag as PhoneModel;
-
-            if (phone != null)
-                if (phone.Action == "START")
-                {
-                    phone.Action = "STOP";
-                    phone.imgSearch.SetAllCountZero(phone);
-                    phone.imgSearch.Crop(phone.hWnd);
-                    if(Setting.OneHour == 1)
-                    {
-                        phone.violetamax = rd.Next(720, 720);
-                    }else
-                    {
-                        phone.violetamax = rd.Next(5560, 5960);
-                    }
-                    //phone.timerSet.timerTest.Start();
-                    phone.timerSet.timerGeneralCheck.Start();
-                    //phone.action.Click(phone.hWnd, 110, 333);
-                }
-                else if (phone.Action == "STOP")
-                {
-                    phone.Action = "START";
-                    phone.timerSet.TimerStopAll();
-                }
-                else if (phone.Action == "WARNING")
-                {
-                    phone.Action = "START";
-                    phone.timerSet.TimerStopAll();
-                }
+            var count = PhoneData.phoneList.Count;
+            phoneCountText.Text = count == 1 ? "1 giả lập" : count + " giả lập";
+            emptyState.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            Title = count == 0 ? "SnipBasic" : "SnipBasic · " + count + " giả lập";
         }
 
+        private void btnAction_Click(object sender, RoutedEventArgs e)
+        {
+            var phone = ((Button)sender).Tag as PhoneModel;
+            if (phone == null) return;
+
+            if (phone.Action == "START")
+            {
+                phone.Action = "STOP";
+                phone.imgSearch.SetAllCountZero(phone);
+                phone.imgSearch.Crop(phone.hWnd);
+                phone.violetamax = Setting.OneHour == 1 ? rd.Next(720, 720) : rd.Next(5560, 5960);
+                phone.timerSet.timerGeneralCheck.Start();
+            }
+            else if (phone.Action == "STOP" || phone.Action == "WARNING")
+            {
+                phone.Action = "START";
+                phone.timerSet.TimerStopAll();
+            }
+        }
         private bool isSorted = false;
         private void myDataGrid_Sorting(object sender, DataGridSortingEventArgs e)
         {
@@ -165,10 +150,8 @@ namespace SnipBasic
         {
             ComboBox cb = sender as ComboBox;
             var phone = cb.DataContext as PhoneModel;
-            if (phone != null)
-            {
-                phone.Type = cb.SelectedValue.ToString();
-            }
+            var selectedType = cb.SelectedValue as string;
+            if (phone != null && !String.IsNullOrWhiteSpace(selectedType)) phone.Type = selectedType;
         }
     }
 }
