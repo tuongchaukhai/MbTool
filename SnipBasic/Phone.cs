@@ -5,6 +5,9 @@ using System.Linq;
 using System.Media;
 using System.Drawing;
 using System.ComponentModel;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Windows.Threading;
 
 
 namespace SnipBasic
@@ -24,6 +27,14 @@ namespace SnipBasic
             get { return _action; }
             set
             {
+                var dispatcher = System.Windows.Application.Current == null ? null : System.Windows.Application.Current.Dispatcher;
+                if (dispatcher != null && !dispatcher.CheckAccess())
+                {
+                    var nextValue = value;
+                    try { dispatcher.BeginInvoke(DispatcherPriority.DataBind, new System.Action(() => Action = nextValue)); }
+                    catch (InvalidOperationException) { }
+                    return;
+                }
                 if (_action != value)
                 {
                     _action = value;
@@ -46,6 +57,24 @@ namespace SnipBasic
         public int clickcount, clickcountmax, y, violetaSound = 0, violeta, violetamax;
         public Point xpoint1, xpoint2, xpoint3, xpoint4, xpoint5, xpoint6, xpoint7, xpoint8;
         public SoundPlayer soundP = new SoundPlayer(@".musics\music.wav");
+
+        public void Dispose()
+        {
+            if (timerSet == null)
+            {
+                imgSearch.Dispose();
+                if (Process != null) Process.Dispose();
+                return;
+            }
+            timerSet.TimerStopAll();
+            timerSet.Dispose();
+            timerSet.Completion.ContinueWith(_ =>
+            {
+                imgSearch.Dispose();
+                soundP.Dispose();
+                if (Process != null) Process.Dispose();
+            }, TaskScheduler.Default);
+        }
     }
 
     public class PhoneData 
@@ -59,10 +88,9 @@ namespace SnipBasic
             "SNIP_TEST"
         };
 
-        public void AddPhone()
+        internal void RefreshPhones(IList<EmulatorWindowInfo> currentWindows)
         {
-            var windows = EmulatorInputService.FindEmulatorWindows();
-            var windowsToAdd = windows.Where(window => !phoneList.Any(phone => phone.hWnd == window.Handle));
+            var windowsToAdd = currentWindows.Where(window => !phoneList.Any(phone => phone.hWnd == window.Handle));
             foreach (var window in windowsToAdd)
             {
                 Process phoneProcess;
@@ -91,18 +119,12 @@ namespace SnipBasic
                     default: return "SNIP";
                 }
             }
-        }   
-        public void RemovePhone()
-        {
-            var currentWindows = EmulatorInputService.FindEmulatorWindows();
             var phoneModelsNotRunning = phoneList.Where(phone =>
                 !currentWindows.Any(window => window.Handle == phone.hWnd && window.ProcessId == phone.ProcessId)).ToList();
-
-            phoneModelsNotRunning.ForEach(phone => phone.timerSet.TimerStopAll()); //mỗi cái trong phoneModelsNotRunning sẽ thực hiện TimerStop
             foreach (var phone in phoneModelsNotRunning)
             {
                 phoneList.Remove(phone);
-                phone.Process.Dispose();
+                phone.Dispose();
             }
         }
     }

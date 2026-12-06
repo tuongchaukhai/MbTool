@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 //using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.Windows.Forms;
 using Emgu.CV.Cuda;
 //using System.Windows.Documents;
@@ -20,9 +21,27 @@ using Emgu.CV.Cuda;
 
 namespace SnipBasic
 {
-    public class IMGSearch
+    public class IMGSearch : IDisposable
     {
         private Bitmap bitmapp;
+        private Graphics captureGraphics;
+        private readonly Dictionary<Size, CropBuffer> cropBuffers = new Dictionary<Size, CropBuffer>();
+        private readonly LinkedList<Size> cropBufferLru = new LinkedList<Size>();
+        private const int CropBufferLimit = 8;
+
+        private sealed class CropBuffer : IDisposable
+        {
+            public Bitmap Bitmap { get; private set; }
+            public Graphics Graphics { get; private set; }
+            public CropBuffer(Size size) { Bitmap = new Bitmap(size.Width, size.Height); Graphics = Graphics.FromImage(Bitmap); }
+            public void Dispose() { Graphics.Dispose(); Bitmap.Dispose(); }
+        }
+        private static Task Delay(PhoneModel phone, int milliseconds)
+        {
+            var token = phone.timerSet.CurrentOperationToken;
+            token.ThrowIfCancellationRequested();
+            return Task.Delay(milliseconds, token);
+        }
         Stopwatch watch = new Stopwatch();
         public void SetAllCountZero(PhoneModel phone)
         {
@@ -39,7 +58,7 @@ namespace SnipBasic
             if (isFound)
             {
                 phone.action.Click(phone.hWnd, xClick, yClick);
-                await Task.Delay(delayTime);
+                await Delay(phone, delayTime);
                 //if (rsTempInGame) tempingame = 0;
             }
             return isFound;
@@ -53,16 +72,16 @@ namespace SnipBasic
             //}
             //else return false;
         }
-        private async Task<bool> SearchReturnAndClick(PhoneModel phone, int x, int y, int xx, int yy, Image<Bgr, byte> imgSource, double accuracy)
+        private Task<bool> SearchReturnAndClick(PhoneModel phone, int x, int y, int xx, int yy, Image<Bgr, byte> imgSource, double accuracy)
         {
             var point = SearchReturn(phone.hWnd,x, y, xx, yy, imgSource, accuracy);
             if (point.X != -1)
             {
                 phone.action.Click(phone.hWnd,point.X, point.Y);
-                return true;
+                return Task.FromResult(true);
             }
             //await Task.Delay(1);
-            return false;
+            return Task.FromResult(false);
         }
 
         //////// Test
@@ -75,7 +94,7 @@ namespace SnipBasic
                 MessageBox.Show("Clicked)");
                 MessageBox.Show(phone.hWnd.ToString());
             }
-            await Task.Delay(1);
+            await Delay(phone, 1);
         }
 
         //////// GENERAL_CHECK _ RELOG
@@ -84,7 +103,7 @@ namespace SnipBasic
             phone.timerSet.timerVioleta.Start();
             if (NormalSearch(phone.hWnd, 70, 155, 140, 200, IMGSource.FoundCheck, 0.96) == true)
             {
-                await Task.Delay(1);
+                await Delay(phone, 1);
                 phone.timerSet.timerGeneralCheck.Stop();
                 phone.clickcountmax = 7;
                 phone.y = 240;
@@ -118,7 +137,7 @@ namespace SnipBasic
                 if (phone.xpoint8.X != -1)
                 {
                     phone.action.Click(phone.hWnd, phone.xpoint8.X + 70, phone.xpoint8.Y);
-                    await Task.Delay(500);
+                    await Delay(phone, 500);
                     phone.action.Click(phone.hWnd, phone.xpoint8.X + 70, phone.xpoint8.Y);
                     phone.xpoint8 = new System.Drawing.Point(-1, -1);
                 }
@@ -211,7 +230,7 @@ namespace SnipBasic
         {            
             if (NormalSearch(phone.hWnd, 640, 340, 665, 360, IMGSource.Found, 0.95) == false)
             {
-                Buy(phone);
+                await Buy(phone);
                 phone.timerSet.timerBuy.Start();
                 phone.timerSet.timerCheckWhileBuy.Start();
                 phone.timerSet.timerClick.Stop();
@@ -233,17 +252,17 @@ namespace SnipBasic
         {
             tempcount++;
             phone.action.Click(phone.hWnd, 530, 300);
-            await Task.Delay(33);
+            await Delay(phone, 33);
             phone.action.Click(phone.hWnd, 730, 515);
-            await Task.Delay(33);
+            await Delay(phone, 33);
             phone.action.Click(phone.hWnd, 650, 245);
-            await Task.Delay(33);
+            await Delay(phone, 33);
             phone.action.Click(phone.hWnd, 620, 385);
-            await Task.Delay(33);
+            await Delay(phone, 33);
             phone.action.Click(phone.hWnd, 620, 385);
-            await Task.Delay(33);
+            await Delay(phone, 33);
             phone.action.Click(phone.hWnd, 595, 450);
-            await Task.Delay(33);
+            await Delay(phone, 33);
             phone.action.Click(phone.hWnd, 595, 450);
             if (NormalSearch(phone.hWnd, 440, 410, 525, 440, IMGSource.Confirm, 0.96) == true)
             {
@@ -265,7 +284,7 @@ namespace SnipBasic
                     phone.timerSet.timerCheckWhileBuy.Stop();
                     phone.timerSet.timerRefresh.Stop();
                     phone.timerSet.timerRelog60s.Start();
-                    await Task.Delay(200);
+                    await Delay(phone, 200);
                     return;
                 }
                 if (NormalSearch(phone.hWnd, 465, 145, 545, 185, IMGSource.Patch, 0.95) == true)
@@ -281,12 +300,12 @@ namespace SnipBasic
                     if (phone.xpoint8.X != -1)
                     {
                         phone.action.Click(phone.hWnd, phone.xpoint8.X + 70, phone.xpoint8.Y);
-                        await Task.Delay(500);
+                        await Delay(phone, 500);
                         phone.action.Click(phone.hWnd, phone.xpoint8.X + 70, phone.xpoint8.Y);
                         phone.xpoint8 = new System.Drawing.Point(-1, -1);
                     }
                     phone.timerSet.timerRelog60s.Start();
-                    await Task.Delay(200);
+                    await Delay(phone, 200);
                     return;
                 }
                 await NormalSearchAndClick(phone, 660, 100, 730, 175, 780, 160, IMGSource.PtInvitation, 0.95, 250);
@@ -332,17 +351,17 @@ namespace SnipBasic
                 }
             }
         }
-        public async void CheckWhileBuy(PhoneModel phone)
+        public Task CheckWhileBuy(PhoneModel phone)
         {
             if (tempcount < 50)
             {
-                return;
+                return Task.CompletedTask;
             }
             else
             {
                 phone.timerSet.timerBuy.Stop();               
             }
-
+            return Task.CompletedTask;
         }
 
         int countTS = 0;
@@ -402,7 +421,7 @@ namespace SnipBasic
                 }
             }
         }
-        public async Task ClickXTrade(PhoneModel phone)
+        public Task ClickXTrade(PhoneModel phone)
         {
             if ((NormalSearch(phone.hWnd, 640, 340, 665, 360, IMGSource.Found, 0.95) == true)
                 || (NormalSearch(phone.hWnd, 70, 155, 140, 200, IMGSource.FoundCheck, 0.96) == true))
@@ -410,10 +429,11 @@ namespace SnipBasic
                 phone.timerSet.timerBuy.Stop();
                 phone.timerSet.timerRefresh.Stop();
                 phone.action.Click(phone.hWnd, 935, 65);
-                return;
+                return Task.CompletedTask;
             }
+            return Task.CompletedTask;
         }
-        public async void Violeta(PhoneModel phone)
+        public async Task Violeta(PhoneModel phone)
         {
             phone.violeta++;
             if ((NormalSearch(phone.hWnd, 560, 370, 580, 400, IMGSource.Violet1, 0.93) == true)
@@ -429,14 +449,14 @@ namespace SnipBasic
                 if (phone.xpoint8.X != -1)
                 {
                     phone.action.Click(phone.hWnd, phone.xpoint8.X + 70, phone.xpoint8.Y);
-                    await Task.Delay(500);
+                    await Delay(phone, 500);
                     phone.action.Click(phone.hWnd, phone.xpoint8.X + 70, phone.xpoint8.Y);
                     phone.xpoint8 = new System.Drawing.Point(-1, -1);
                 }
                 phone.violeta = 0;
             }
         }
-        public async void VioletaSound(PhoneModel phone)
+        public async Task VioletaSound(PhoneModel phone)
         {
             phone.soundP.Play();
             phone.violetaSound++;
@@ -452,7 +472,7 @@ namespace SnipBasic
                     if (phone.xpoint8.X != -1)
                     {
                         phone.action.Click(phone.hWnd, phone.xpoint8.X + 70, phone.xpoint8.Y);
-                        await Task.Delay(500);
+                        await Delay(phone, 500);
                         phone.action.Click(phone.hWnd, phone.xpoint8.X + 70, phone.xpoint8.Y);
                         phone.xpoint8 = new System.Drawing.Point(-1, -1);
                     }
@@ -488,7 +508,65 @@ namespace SnipBasic
         {
             System.Drawing.Rectangle rect = new System.Drawing.Rectangle();
             GetWindowRect(hWnd, ref rect);
+            ClearCaptureBuffers();
+            captureGraphics?.Dispose();
+            captureGraphics = null;
+            bitmapp?.Dispose();
             bitmapp = new Bitmap(rect.Width - rect.X, rect.Height - rect.Y);
+            captureGraphics = Graphics.FromImage(bitmapp);
+        }
+
+        public void Dispose()
+        {
+            ClearCaptureBuffers();
+            captureGraphics?.Dispose();
+            captureGraphics = null;
+            bitmapp?.Dispose();
+            bitmapp = null;
+        }
+
+        private void ClearCaptureBuffers()
+        {
+            foreach (var buffer in cropBuffers.Values) buffer.Dispose();
+            cropBuffers.Clear(); cropBufferLru.Clear();
+        }
+
+        private bool CaptureWindow(IntPtr handle)
+        {
+            if (bitmapp == null) return false;
+            if (captureGraphics == null) captureGraphics = Graphics.FromImage(bitmapp);
+            IntPtr hdc = captureGraphics.GetHdc();
+            try { return PrintWindow(handle, hdc, PW_RENDERFULLCONTENT); }
+            finally { captureGraphics.ReleaseHdc(hdc); }
+        }
+
+        private bool IsValidRegion(Rectangle rect, Image<Bgr, byte> template)
+        {
+            return bitmapp != null && rect.X >= 0 && rect.Y >= 0 && rect.Width > 0 && rect.Height > 0 &&
+                rect.Right <= bitmapp.Width && rect.Bottom <= bitmapp.Height && template != null &&
+                template.Width <= rect.Width && template.Height <= rect.Height;
+        }
+
+        private Bitmap CopyRegionToBuffer(Rectangle rect)
+        {
+            var size = new Size(rect.Width, rect.Height);
+            CropBuffer buffer;
+            if (!cropBuffers.TryGetValue(size, out buffer))
+            {
+                if (cropBuffers.Count >= CropBufferLimit)
+                {
+                    var oldest = cropBufferLru.First.Value;
+                    cropBufferLru.RemoveFirst();
+                    cropBuffers[oldest].Dispose(); cropBuffers.Remove(oldest);
+                }
+                buffer = new CropBuffer(size);
+                cropBuffers.Add(size, buffer);
+            }
+            var node = cropBufferLru.Find(size);
+            if (node != null) cropBufferLru.Remove(node);
+            cropBufferLru.AddLast(size);
+            buffer.Graphics.DrawImage(bitmapp, new Rectangle(0, 0, rect.Width, rect.Height), rect, GraphicsUnit.Pixel);
+            return buffer.Bitmap;
         }
         #endregion
 
@@ -532,60 +610,7 @@ namespace SnipBasic
 
         public bool NormalSearch(IntPtr handle, int x, int y, int xx, int yy, Image<Bgr, byte> image, double accuracy)
         {
-            Rectangle rect = new Rectangle(x, y, xx - x, yy - y);
-            using (Graphics g = Graphics.FromImage(bitmapp))
-            {
-                IntPtr hdc = g.GetHdc();
-                try
-                {
-                    PrintWindow(handle, hdc, PW_RENDERFULLCONTENT);
-                }
-                finally
-                {
-                    g.ReleaseHdc(hdc);
-                }
-            }
-
-            using (Bitmap croppedBitmap = new Bitmap(rect.Width, rect.Height))
-            {
-                using (Graphics g = Graphics.FromImage(croppedBitmap))
-                {
-                    g.DrawImage(bitmapp, new Rectangle(0, 0, rect.Width, rect.Height), rect, GraphicsUnit.Pixel);
-                }
-
-                using (Image<Bgr, byte> source = new Image<Bgr, byte>(croppedBitmap))
-                {
-                    using (Image<Gray, float> result = source.MatchTemplate(image, Emgu.CV.CvEnum.TemplateMatchingType.CcoeffNormed))
-                    {
-                        #region perfect before 22_7_2024 change
-                        //double[] minValues, maxValues;
-                        //Point[] minLocations, maxLocations;
-                        //result.MinMax(out minValues, out maxValues, out minLocations, out maxLocations);
-
-                        //if (maxValues[0] > accuracy)
-                        //{
-                        //    return true;
-                        //}
-                        //else
-                        //{
-                        //    return false;
-                        //}
-                        #endregion
-                        double[] maxValues;
-                        Point[] maxLocations;
-                        result.MinMax(out _, out maxValues, out _, out maxLocations);
-
-                        if (maxValues[0] > accuracy)
-                        {
-                            return true;
-                        }
-                        else
-                        {
-                            return false;
-                        }
-                    }
-                }
-            }
+            return FindTemplate(handle, x, y, xx, yy, image, accuracy).X >= 0;
         }
 
 
@@ -637,45 +662,23 @@ namespace SnipBasic
 
         public Point SearchReturn(IntPtr handle, int x, int y, int xx, int yy, Image<Bgr, byte> image, double accuracy)
         {
+            return FindTemplate(handle, x, y, xx, yy, image, accuracy);
+        }
+
+        private Point FindTemplate(IntPtr handle, int x, int y, int xx, int yy, Image<Bgr, byte> image, double accuracy)
+        {
             Rectangle rect = new Rectangle(x, y, xx - x, yy - y);
-            using (Graphics g = Graphics.FromImage(bitmapp))
+            if (!IsValidRegion(rect, image) || !CaptureWindow(handle)) return new Point(-1, -1);
+            Bitmap crop = CopyRegionToBuffer(rect);
+            using (Image<Bgr, byte> source = new Image<Bgr, byte>(crop))
             {
-                IntPtr hdc = g.GetHdc();
-                try
+                using (Image<Gray, float> result = source.MatchTemplate(image, Emgu.CV.CvEnum.TemplateMatchingType.CcoeffNormed))
                 {
-                    PrintWindow(handle, hdc, PW_RENDERFULLCONTENT);
-                }
-                finally
-                {
-                    g.ReleaseHdc(hdc);
-                }
-            }
-
-            using (Bitmap croppedBitmap = new Bitmap(rect.Width, rect.Height))
-            {
-                using (Graphics g = Graphics.FromImage(croppedBitmap))
-                {
-                    g.DrawImage(bitmapp, new Rectangle(0, 0, rect.Width, rect.Height), rect, GraphicsUnit.Pixel);
-                }
-
-                using (Image<Bgr, byte> source = new Image<Bgr, byte>(croppedBitmap))
-                {
-                    using (Image<Gray, float> result = source.MatchTemplate(image, Emgu.CV.CvEnum.TemplateMatchingType.CcoeffNormed))
-                    {
-                        double[] minValues, maxValues;
-                        Point[] minLocations, maxLocations;
-                        result.MinMax(out minValues, out maxValues, out minLocations, out maxLocations);
-
-                        if (maxValues[0] > accuracy)
-                        {
-                            Point temp = new Point(maxLocations[0].X + (image.Size.Width / 2) + x, maxLocations[0].Y + (image.Size.Height / 2) + y); //lấy ra toạ độ giữa ảnh
-                            return temp;
-                        }
-                        else
-                        {
-                            return new Point(-1, -1);
-                        }
-                    }
+                    double[] maxValues;
+                    Point[] maxLocations;
+                    result.MinMax(out _, out maxValues, out _, out maxLocations);
+                    if (maxValues[0] <= accuracy) return new Point(-1, -1);
+                    return new Point(maxLocations[0].X + image.Width / 2 + x, maxLocations[0].Y + image.Height / 2 + y);
                 }
             }
         }

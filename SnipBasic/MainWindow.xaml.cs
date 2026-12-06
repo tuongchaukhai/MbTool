@@ -1,14 +1,12 @@
 ﻿using System;
 using System.ComponentModel;
-using System.Diagnostics;
-using System.Drawing;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.Threading.Tasks;
 
 namespace SnipBasic
 {
@@ -18,10 +16,7 @@ namespace SnipBasic
     public partial class MainWindow : Window
     {
         PhoneData pdata = new PhoneData();
-        IMGSource imgSource = new IMGSource();
         public static DataGrid MyDataGrid;
-        IMGSearch imgSearch = new IMGSearch();
-        Action action = new Action();
         Random rd = new Random();
         DispatcherTimer timerProcess = new DispatcherTimer() { Interval = TimeSpan.FromMilliseconds(Setting.DelayProcess) };
         public MainWindow()
@@ -30,26 +25,24 @@ namespace SnipBasic
             this.Top = 250;
             this.Left = 1100;
             MyDataGrid = myDataGrid;
+            myDataGrid.ItemsSource = PhoneData.phoneList;
             timerProcess.Tick += TimerProcess_Tick;
             timerProcess.Start();
+            Closed += MainWindow_Closed;
         }
 
-        private void ToolSettings_Click(object sender, RoutedEventArgs e)
+        private async void ToolSettings_Click(object sender, RoutedEventArgs e)
         {
             var settingsWindow = new ToolSettingsWindow { Owner = this };
             if (settingsWindow.ShowDialog() == true)
             {
-                pdata.AddPhone();
-                pdata.RemovePhone();
-                myDataGrid.ItemsSource = PhoneData.phoneList;
+                await RefreshPhonesAsync();
             }
         }
 
         private bool isTaskExecuting = false;
 
-        Stopwatch watch = new Stopwatch();
-
-        void TimerProcess_Tick(object sender, EventArgs e)
+        async void TimerProcess_Tick(object sender, EventArgs e)
         {
             if (isTaskExecuting)
             {
@@ -60,12 +53,7 @@ namespace SnipBasic
 
             try
             {
-                //thêm vào datagird
-                pdata.AddPhone(); //thực hiện chạy hàm AddPhone bên phonedata kiểm tra //trong AddPhone này nếu duyệt được sẽ thêm vào phoneList cho nên bước tiếp theo duyệt phoneList
-
-                pdata.RemovePhone(); //hàm này sẽ xóa những item trong phoneList nào không còn tồn tại (đã tắt) trong process[].
-
-                myDataGrid.ItemsSource = PhoneData.phoneList;
+                await RefreshPhonesAsync();
             }
             finally //kết thúc "try"
             {
@@ -74,6 +62,30 @@ namespace SnipBasic
             if(PhoneData.phoneList.Count >= Setting.PhoneCount)
             {
                 timerProcess.Stop();
+            }
+        }
+
+        private async Task RefreshPhonesAsync()
+        {
+            try
+            {
+                var windows = await Task.Run(() => EmulatorInputService.FindEmulatorWindows());
+                pdata.RefreshPhones(windows);
+                if (PhoneData.phoneList.Count >= Setting.PhoneCount) timerProcess.Stop();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("Emulator discovery failed: {0}", ex);
+            }
+        }
+
+        private void MainWindow_Closed(object sender, EventArgs e)
+        {
+            timerProcess.Stop();
+            foreach (var phone in PhoneData.phoneList.ToArray())
+            {
+                PhoneData.phoneList.Remove(phone);
+                phone.Dispose();
             }
         }
 

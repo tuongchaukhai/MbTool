@@ -1,178 +1,198 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Threading;
 
 namespace SnipBasic
 {
-    public class TimerSet
+    /// <summary>One cancellable background scheduler per emulator tab.</summary>
+    internal sealed class TabWorkerScheduler : IDisposable
     {
-        public DispatcherTimer timerGeneralCheck,
-            timerCheckWhileSnip,
-            timerSnipArmor,
-            timerCheckShop,
-            timerClick,
-            timerClickOneBlock,
-            timerBuy,
-            timerCheckWhileBuy,
-            timerRelog,
-            timerTS,
-            timerRelog60s,
-            timerRefresh,
-            timerTest,
-            timerClickTest,
-            timerVioleta,
-            timerVioletaSound;
+        private readonly object gate = new object();
+        private readonly List<WorkerTimer> timers = new List<WorkerTimer>();
+        private readonly SemaphoreSlim wake = new SemaphoreSlim(0, Int32.MaxValue);
+        private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
+        private readonly Task worker;
+        private bool disposed;
 
-        private DispatcherTimer CreateTimer(EventHandler handler, int delayMilliseconds)
+        public TabWorkerScheduler() { worker = Task.Run((Func<Task>)RunAsync); }
+
+        public WorkerTimer Add(int intervalMilliseconds, Func<Task> callback)
         {
-            var timer = new DispatcherTimer();
-            timer.Tick += handler;
-            timer.Interval = TimeSpan.FromMilliseconds(delayMilliseconds);
+            var timer = new WorkerTimer(this, Math.Max(1, intervalMilliseconds), callback);
+            lock (gate) timers.Add(timer);
             return timer;
         }
 
-        Stopwatch watch = new Stopwatch();
+        internal void Start(WorkerTimer timer)
+        {
+            lock (gate)
+            {
+                if (disposed || timer.Enabled) return;
+                timer.Enabled = true;
+                timer.NextRunUtc = DateTime.UtcNow.AddMilliseconds(timer.IntervalMilliseconds);
+            }
+            Signal();
+        }
+
+        internal void Stop(WorkerTimer timer)
+        {
+            lock (gate) timer.Enabled = false;
+            Signal();
+        }
+
+        internal bool IsEnabled(WorkerTimer timer) { lock (gate) return timer.Enabled; }
+
+        private void Signal()
+        {
+            try { wake.Release(); } catch (SemaphoreFullException) { }
+        }
+
+        private async Task RunAsync()
+        {
+            var token = shutdown.Token;
+            while (!token.IsCancellationRequested)
+            {
+                WorkerTimer due = null;
+                var waitMilliseconds = Timeout.Infinite;
+                lock (gate)
+                {
+                    var next = timers.Where(timer => timer.Enabled).OrderBy(timer => timer.NextRunUtc).FirstOrDefault();
+                    if (next != null)
+                    {
+                        var remaining = next.NextRunUtc - DateTime.UtcNow;
+                        if (remaining <= TimeSpan.Zero)
+                        {
+                            due = next;
+                            // Mark in-flight; schedule from completion so slow scans cannot catch up in a burst.
+                            next.NextRunUtc = DateTime.MaxValue;
+                        }
+                        else waitMilliseconds = Math.Max(1, (int)Math.Min(Int32.MaxValue, Math.Ceiling(remaining.TotalMilliseconds)));
+                    }
+                }
+
+                if (due != null)
+                {
+                    try { await due.Callback().ConfigureAwait(false); }
+                    catch (OperationCanceledException) { }
+                    catch (Exception ex) { Trace.TraceError("Emulator tab worker ({0}) failed: {1}", due.Name, ex); }
+                    lock (gate)
+                    {
+                        if (due.Enabled && due.NextRunUtc == DateTime.MaxValue)
+                            due.NextRunUtc = DateTime.UtcNow.AddMilliseconds(due.IntervalMilliseconds);
+                    }
+                    continue;
+                }
+
+                try
+                {
+                    if (waitMilliseconds == Timeout.Infinite) await wake.WaitAsync(token).ConfigureAwait(false);
+                    else await wake.WaitAsync(waitMilliseconds, token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { break; }
+            }
+        }
+
+        public Task Completion { get { return worker; } }
+
+        public void StopAll()
+        {
+            lock (gate) foreach (var timer in timers) timer.Enabled = false;
+            Signal();
+        }
+
+        public void Dispose()
+        {
+            lock (gate)
+            {
+                if (disposed) return;
+                disposed = true;
+                foreach (var timer in timers) timer.Enabled = false;
+            }
+            shutdown.Cancel(); Signal();
+        }
+    }
+
+    public sealed class WorkerTimer
+    {
+        private readonly TabWorkerScheduler owner;
+        internal readonly int IntervalMilliseconds;
+        internal readonly Func<Task> Callback;
+        internal bool Enabled;
+        internal DateTime NextRunUtc;
+        internal string Name { get; set; }
+
+        internal WorkerTimer(TabWorkerScheduler owner, int intervalMilliseconds, Func<Task> callback)
+        { this.owner = owner; IntervalMilliseconds = intervalMilliseconds; Callback = callback; Name = "tab action"; }
+        public bool IsEnabled { get { return owner.IsEnabled(this); } }
+        public void Start() { owner.Start(this); }
+        public void Stop() { owner.Stop(this); }
+    }
+
+    public sealed class TimerSet : IDisposable
+    {
+        public WorkerTimer timerGeneralCheck, timerCheckWhileSnip, timerSnipArmor, timerCheckShop,
+            timerClick, timerClickOneBlock, timerBuy, timerCheckWhileBuy, timerRelog, timerTS,
+            timerRelog60s, timerRefresh, timerTest, timerClickTest, timerVioleta, timerVioletaSound;
+
+        private readonly TabWorkerScheduler scheduler;
+        private readonly object operationGate = new object();
+        private CancellationTokenSource activeOperation;
+        private CancellationToken currentOperationToken = CancellationToken.None;
+        public Task Completion { get { return scheduler.Completion; } }
+        public CancellationToken CurrentOperationToken { get { lock (operationGate) return currentOperationToken; } }
+
         public TimerSet(PhoneModel phone)
         {
-            timerGeneralCheck = CreateTimer((sender, e) => TimerGeneralCheck_Tick(sender, e, phone), 1500);
-            timerRelog = CreateTimer((sender, e) => TimerRelog_Tick(sender, e, phone), 5000);
-            timerRelog60s = CreateTimer((sender, e) => TimerRelog60s_Tick(sender, e, phone), 20000);
-            timerTS = CreateTimer((sender, e) => TimerTS_Tick(sender, e, phone), 3000);
-            timerCheckShop = CreateTimer((sender, e) => TimerCheckShop_Tick(sender, e, phone), /*33);*/ Setting.DelayCheckShop);
-            timerClick = CreateTimer((sender, e) => TimerClick_Tick(sender, e, phone), Setting.DelayClick);
-            timerClickOneBlock = CreateTimer((sender, e) => TimerClickOneBlock_Tick(sender, e, phone), Setting.DelayClick);
-            timerBuy = CreateTimer((sender, e) => TimerBuy_Tick(sender, e, phone), Setting.DelayBuy);
-            timerCheckWhileBuy = CreateTimer((sender, e) => TimerCheckWhileBuy_Tick(sender, e, phone), 3000);
-            timerSnipArmor = CreateTimer((sender, e) => TimerSnipArmor_Tick(sender, e, phone), 3000);
-            timerCheckWhileSnip = CreateTimer((sender, e) => TimerCheckWhileSnip_Tick(sender, e, phone), Setting.DelayCheckWhileSnip);
-            timerRefresh = CreateTimer((sender, e) => TimerRefresh_Tick(sender, e, phone), 3600000*Setting.Refresh);
-            timerTest = CreateTimer((sender, e) => TimerTest_Tick(sender, e, phone), 3000);
-            timerClickTest = CreateTimer((sender, e) => TimerClickTest_Tick(sender, e, phone), Setting.DelayClick);
-            timerVioleta = CreateTimer((sender, e) => TimerVioleta_Tick(sender, e, phone), 5000);
-            timerVioletaSound = CreateTimer((sender, e) => TimerVioletaSound_Tick(sender, e, phone), 1000);
+            scheduler = new TabWorkerScheduler();
+            timerGeneralCheck = Add("GeneralCheck", 1500, () => phone.imgSearch.GeneralCheck(phone));
+            timerRelog = Add("Relog", 5000, () => phone.imgSearch.Relog(phone));
+            timerRelog60s = Add("RelogDelay", 20000, () => { timerRelog60s.Stop(); timerRelog.Start(); return Task.CompletedTask; });
+            timerTS = Add("TS", 3000, () => phone.imgSearch.TS(phone));
+            timerCheckShop = Add("CheckShop", Setting.DelayCheckShop, () => phone.imgSearch.CheckShop(phone));
+            timerClick = Add("Click", Setting.DelayClick, () => { phone.action.ClickArmor(phone); return Task.CompletedTask; });
+            timerClickOneBlock = Add("ClickOneBlock", Setting.DelayClick, () => { phone.action.ClickOneBlock(phone); return Task.CompletedTask; });
+            timerBuy = Add("Buy", Setting.DelayBuy, () => phone.imgSearch.Buy(phone));
+            timerCheckWhileBuy = Add("CheckWhileBuy", 3000, () => phone.imgSearch.CheckWhileBuy(phone));
+            timerSnipArmor = Add("SnipArmor", 3000, () => phone.imgSearch.SnipArmor(phone));
+            timerCheckWhileSnip = Add("CheckWhileSnip", Setting.DelayCheckWhileSnip, () => phone.imgSearch.CheckWhileSnip(phone));
+            timerRefresh = Add("Refresh", 3600000 * Setting.Refresh, () => phone.imgSearch.ClickXTrade(phone));
+            timerTest = Add("Test", 3000, () => phone.imgSearch.Test(phone));
+            timerClickTest = Add("ClickTest", Setting.DelayClick, () => { phone.action.ClickTest(phone); return Task.CompletedTask; });
+            timerVioleta = Add("Violeta", 5000, () => phone.imgSearch.Violeta(phone));
+            timerVioletaSound = Add("VioletaSound", 1000, () => phone.imgSearch.VioletaSound(phone));
         }
 
-        // Test Timer
-        private void TimerTest_Tick(object sender, EventArgs e, PhoneModel phone)
+        private WorkerTimer Add(string name, int interval, Func<Task> callback)
         {
-            watch.Start();
-            phone.imgSearch.Test(phone);
-            watch.Stop();
-            Console.WriteLine(watch.ElapsedMilliseconds);
-            watch.Reset();
+            var timer = scheduler.Add(interval, async () =>
+            {
+                var operation = new CancellationTokenSource();
+                lock (operationGate) { activeOperation = operation; currentOperationToken = operation.Token; }
+                try { await callback().ConfigureAwait(false); }
+                finally
+                {
+                    lock (operationGate)
+                    {
+                        if (ReferenceEquals(activeOperation, operation))
+                        {
+                            activeOperation = null;
+                            currentOperationToken = CancellationToken.None;
+                        }
+                    }
+                    operation.Dispose();
+                }
+            });
+            timer.Name = name; return timer;
         }
-
-
-        // GeneralCheck Timer
-        private void TimerGeneralCheck_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            phone.imgSearch.GeneralCheck(phone);          
-        }
-
-        // Relog Timer
-        private void TimerRelog_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            phone.imgSearch.Relog(phone);
-        }
-        private void TimerRelog60s_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            phone.timerSet.timerRelog60s.Stop();
-            phone.timerSet.timerRelog.Start();
-        }
-
-        //////// SNIP Timer
-        #region Snip
-        // Trade Station Timer
-        private void TimerTS_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            phone.imgSearch.TS(phone);
-        }
-        // CheckShop Timer
-        private void TimerCheckShop_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            //watch.Start();
-            phone.imgSearch.CheckShop(phone);
-            //watch.Stop();
-            //Console.WriteLine(watch.ElapsedMilliseconds);
-           // watch.Reset();
-        }
-        // Click Timer
-        private void TimerClick_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            /*watch.Start()*/
-            phone.action.ClickArmor(phone); // or_ (phone.AdbId)
-            //watch.Stop();
-            //Console.WriteLine(watch.ElapsedMilliseconds);
-            //watch.Reset();
-
-        }
-        private void TimerClickOneBlock_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            phone.action.ClickOneBlock(phone); // or_ (phone.AdbId)
-
-        }
-        private void TimerRefresh_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-
-            phone.imgSearch.ClickXTrade(phone);
-
-        }
-        private void TimerClickTest_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-
-            phone.action.ClickTest(phone);
-
-        }
-        // Buy Timer
-        private void TimerBuy_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            phone.imgSearch.Buy(phone);
-        }
-        private void TimerCheckWhileBuy_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            phone.imgSearch.CheckWhileBuy(phone);
-        }
-        // SnipArmor Timer
-        private void TimerSnipArmor_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            phone.imgSearch.SnipArmor(phone);
-        }
-        // CheckWhileSnip Timer
-        private void TimerCheckWhileSnip_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            phone.imgSearch.CheckWhileSnip(phone);
-        }
-        private void TimerVioleta_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            phone.imgSearch.Violeta(phone);
-        }
-        private void TimerVioletaSound_Tick(object sender, EventArgs e, PhoneModel phone)
-        {
-            phone.imgSearch.VioletaSound(phone);
-
-        }
-        #endregion
-
 
         public void TimerStopAll()
         {
-            timerGeneralCheck.Stop();
-            timerCheckWhileSnip.Stop();
-            timerSnipArmor.Stop();
-            timerCheckShop.Stop();
-            timerClick.Stop();
-            timerClickOneBlock.Stop();
-            timerBuy.Stop();
-            timerCheckWhileBuy.Stop();
-            timerRelog.Stop();
-            timerTS.Stop();
-            timerRelog60s.Stop();
-            timerRefresh.Stop();
-            timerTest.Stop();
-            timerClickTest.Stop();
-            timerVioleta.Stop();
-            timerVioletaSound.Stop();
+            scheduler.StopAll();
+            lock (operationGate) if (activeOperation != null) activeOperation.Cancel();
         }
+        public void Dispose() { TimerStopAll(); scheduler.Dispose(); }
     }
 }

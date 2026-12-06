@@ -63,10 +63,15 @@ namespace SnipBasic
 
         public static IList<EmulatorWindowInfo> FindEmulatorWindows()
         {
-            return FindVisibleWindows().Where(window => window.Target != null).ToList();
+            return EnumerateWindows(false);
         }
 
         public static IList<EmulatorWindowInfo> FindVisibleWindows()
+        {
+            return EnumerateWindows(true);
+        }
+
+        private static IList<EmulatorWindowInfo> EnumerateWindows(bool includeUnmatched)
         {
             if (!targetsLoaded)
             {
@@ -74,6 +79,8 @@ namespace SnipBasic
                 targetsLoaded = true;
             }
             var targets = Targets;
+            var hasPathTargets = targets.Any(target => !String.IsNullOrWhiteSpace(target.ExecutablePath));
+            var processCache = new Dictionary<int, ProcessSnapshot>();
             var found = new List<EmulatorWindowInfo>();
             EnumWindows(delegate(IntPtr hwnd, IntPtr data)
             {
@@ -85,38 +92,61 @@ namespace SnipBasic
                 GetWindowThreadProcessId(hwnd, out var pid);
                 if (pid == 0) return true;  
 
-                string processName;
-                string executablePath;
-                try
+                var processId = (int)pid;
+                ProcessSnapshot processInfo;
+                if (!processCache.TryGetValue(processId, out processInfo))
                 {
-                    using (var process = Process.GetProcessById((int)pid))
+                    try
                     {
-                        processName = process.ProcessName;
-                        try { executablePath = process.MainModule.FileName; } catch { executablePath = ""; }
+                        using (var process = Process.GetProcessById(processId))
+                            processInfo = new ProcessSnapshot { ProcessName = process.ProcessName };
                     }
+                    catch { return true; }
+                    processCache.Add(processId, processInfo);
                 }
-                catch { return true; }
 
                 EmulatorTarget matchedTarget = null;
                 foreach (var target in targets)
                 {
                     var processMatch = !String.IsNullOrWhiteSpace(target.ProcessName) &&
-                        NormalizeProcessName(processName).Equals(NormalizeProcessName(target.ProcessName), StringComparison.OrdinalIgnoreCase);
+                        NormalizeProcessName(processInfo.ProcessName).Equals(NormalizeProcessName(target.ProcessName), StringComparison.OrdinalIgnoreCase);
                     var titleMatch = !String.IsNullOrWhiteSpace(target.TitleContains) &&
                         title.IndexOf(target.TitleContains, StringComparison.OrdinalIgnoreCase) >= 0;
-                    var pathMatch = PathsEqual(target.ExecutablePath, executablePath);
 
-                    if (processMatch || titleMatch || pathMatch)
+                    if (processMatch || titleMatch)
                     {
                         matchedTarget = target;
                         break;
                     }
                 }
-                found.Add(new EmulatorWindowInfo { Target = matchedTarget, Handle = hwnd, ProcessId = (int)pid, ProcessName = processName, Title = title, ExecutablePath = executablePath });
+                if (matchedTarget == null && hasPathTargets)
+                    matchedTarget = targets.FirstOrDefault(target => PathsEqual(target.ExecutablePath, GetExecutablePath(processId, processInfo)));
+                if (matchedTarget == null && !includeUnmatched) return true;
+
+                var executablePath = includeUnmatched ? GetExecutablePath(processId, processInfo) : null;
+                found.Add(new EmulatorWindowInfo { Target = matchedTarget, Handle = hwnd, ProcessId = processId, ProcessName = processInfo.ProcessName, Title = title, ExecutablePath = executablePath });
                 return true;
             }, IntPtr.Zero);
 
             return found.GroupBy(window => window.Handle).Select(group => group.First()).ToList();
+        }
+
+        private sealed class ProcessSnapshot
+        {
+            public string ProcessName;
+            public string ExecutablePath;
+            public bool PathLoaded;
+        }
+
+        private static string GetExecutablePath(int processId, ProcessSnapshot snapshot)
+        {
+            if (!snapshot.PathLoaded)
+            {
+                snapshot.PathLoaded = true;
+                try { using (var process = Process.GetProcessById(processId)) snapshot.ExecutablePath = process.MainModule.FileName; }
+                catch { snapshot.ExecutablePath = String.Empty; }
+            }
+            return snapshot.ExecutablePath;
         }
 
         private static bool targetsLoaded;
