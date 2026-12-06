@@ -15,6 +15,7 @@ namespace SnipBasic
     public partial class MainWindow : Window
     {
         PhoneData pdata = new PhoneData();
+        private RuntimeLogWindow runtimeLogWindow;
         public static DataGrid MyDataGrid;
         Random rd = new Random();
         DispatcherTimer timerProcess = new DispatcherTimer() { Interval = TimeSpan.FromMilliseconds(Setting.DelayProcess) };
@@ -37,6 +38,14 @@ namespace SnipBasic
             {
                 await RefreshPhonesAsync();
             }
+        }
+
+        private void LiveLog_Click(object sender, RoutedEventArgs e)
+        {
+            if (runtimeLogWindow != null) { runtimeLogWindow.Activate(); return; }
+            runtimeLogWindow = new RuntimeLogWindow { Owner = this };
+            runtimeLogWindow.Closed += (s, args) => runtimeLogWindow = null;
+            runtimeLogWindow.Show();
         }
 
         private bool isTaskExecuting = false;
@@ -81,6 +90,7 @@ namespace SnipBasic
         private void MainWindow_Closed(object sender, EventArgs e)
         {
             timerProcess.Stop();
+            if (runtimeLogWindow != null) runtimeLogWindow.Close();
             PhoneData.phoneList.CollectionChanged -= PhoneList_CollectionChanged;
             foreach (var phone in PhoneData.phoneList.ToArray())
             {
@@ -109,6 +119,7 @@ namespace SnipBasic
 
             if (phone.Action == "START")
             {
+                RuntimeLogService.State(phone.DisplayName, "Đã bắt đầu quét và chạy tác vụ.");
                 phone.Action = "STOP";
                 phone.imgSearch.SetAllCountZero(phone);
                 phone.imgSearch.Crop(phone.hWnd);
@@ -117,6 +128,7 @@ namespace SnipBasic
             }
             else if (phone.Action == "STOP" || phone.Action == "WARNING")
             {
+                RuntimeLogService.State(phone.DisplayName, "Đã dừng tác vụ.");
                 phone.Action = "START";
                 phone.timerSet.TimerStopAll();
             }

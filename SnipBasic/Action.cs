@@ -92,7 +92,10 @@ namespace SnipBasic
 
             int tempx = rd.Next(-5, 5);
             int tempy = rd.Next(-1, 1);
-            EmulatorInputService.Click(hWnd, x + tempx, y + tempy);
+            int clickX = x + tempx, clickY = y + tempy;
+            string details;
+            bool sent = EmulatorInputService.TryClick(hWnd, clickX, clickY, out details);
+            RuntimeLogService.Click(hWnd, clickX, clickY, sent, details);
         }
         #endregion
         /////// ScrollDown

@@ -138,6 +138,7 @@ namespace SnipBasic
             timerRelog60s, timerRefresh, timerTest, timerClickTest, timerVioleta, timerVioletaSound;
 
         private readonly TabWorkerScheduler scheduler;
+        private readonly PhoneModel phoneModel;
         private readonly object operationGate = new object();
         private CancellationTokenSource activeOperation;
         private CancellationToken currentOperationToken = CancellationToken.None;
@@ -146,6 +147,7 @@ namespace SnipBasic
 
         public TimerSet(PhoneModel phone)
         {
+            phoneModel = phone;
             scheduler = new TabWorkerScheduler();
             timerGeneralCheck = Add("GeneralCheck", 1500, () => phone.imgSearch.GeneralCheck(phone));
             timerRelog = Add("Relog", 5000, () => phone.imgSearch.Relog(phone));
@@ -172,6 +174,7 @@ namespace SnipBasic
                 var operation = new CancellationTokenSource();
                 lock (operationGate) { activeOperation = operation; currentOperationToken = operation.Token; }
                 try { await callback().ConfigureAwait(false); }
+                catch (Exception ex) { RuntimeLogService.Error(phoneModel.DisplayName, name, ex.Message); throw; }
                 finally
                 {
                     lock (operationGate)

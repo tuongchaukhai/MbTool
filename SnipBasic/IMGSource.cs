@@ -1,12 +1,16 @@
 ﻿using Emgu.CV;
 using Emgu.CV.Structure;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace SnipBasic
 {
     public class IMGSource
     {
         private const string ScansPath = @".scans\";
+        // Must be initialized before the static image properties below call GetImage.
+        private static readonly ConditionalWeakTable<Image<Bgr, byte>, ImageName> ImageNames = new ConditionalWeakTable<Image<Bgr, byte>, ImageName>();
+        private sealed class ImageName { public string Value; }
 
 
         public static Image<Bgr, byte> Confirm { get; } = GetImage("Confirm.bmp");
@@ -82,13 +86,18 @@ namespace SnipBasic
 
         #endregion
 
-        private static Dictionary<string, Image<Bgr, byte>> imageDict = new Dictionary<string, Image<Bgr, byte>>();
+        public static string GetImageName(Image<Bgr, byte> image)
+        {
+            ImageName name;
+            return image != null && ImageNames.TryGetValue(image, out name) ? name.Value : "Ảnh mẫu";
+        }
 
         private static Image<Bgr, byte> GetImage(string imageName)
         {
             //if (!imageDict.ContainsKey(imageName))
             //{
             var image = new Image<Bgr, byte>(ScansPath + imageName);
+            ImageNames.Add(image, new ImageName { Value = System.IO.Path.GetFileNameWithoutExtension(imageName) });
             //    imageDict[imageName] = image;
             //}
             return image; //imageDict[imageName];

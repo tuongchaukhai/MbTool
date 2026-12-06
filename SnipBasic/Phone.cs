@@ -108,6 +108,7 @@ namespace SnipBasic
                     Type = GetPhoneType(window.Title),
                     Action = "START"
                 };
+                RuntimeLogService.RegisterWindow(phone.hWnd, phone.DisplayName);
                 phone.timerSet = new TimerSet(phone);
                 phoneList.Add(phone);
             }
@@ -124,6 +125,7 @@ namespace SnipBasic
             foreach (var phone in phoneModelsNotRunning)
             {
                 phoneList.Remove(phone);
+                RuntimeLogService.UnregisterWindow(phone.hWnd);
                 phone.Dispose();
             }
         }

@@ -668,7 +668,27 @@ namespace SnipBasic
         private Point FindTemplate(IntPtr handle, int x, int y, int xx, int yy, Image<Bgr, byte> image, double accuracy)
         {
             Rectangle rect = new Rectangle(x, y, xx - x, yy - y);
-            if (!IsValidRegion(rect, image) || !CaptureWindow(handle)) return new Point(-1, -1);
+            if (!IsValidRegion(rect, image))
+            {
+                if (RuntimeLogService.IsActive) RuntimeLogService.Error("HWND " + handle.ToInt64().ToString("X"), "Quét ảnh", "Vùng quét không hợp lệ hoặc vượt kích thước màn hình giả lập: " + rect);
+                if (RuntimeLogService.IsActive) RuntimeLogService.ImageMissed(handle, IMGSource.GetImageName(image), rect);
+                return new Point(-1, -1);
+            }
+            if (!CaptureWindow(handle))
+            {
+                if (RuntimeLogService.IsActive) RuntimeLogService.Error("HWND " + handle.ToInt64().ToString("X"), "Chụp cửa sổ", "PrintWindow không lấy được khung hình giả lập.");
+                if (RuntimeLogService.IsActive) RuntimeLogService.ImageMissed(handle, IMGSource.GetImageName(image), rect);
+                return new Point(-1, -1);
+            }
+            if (!RuntimeLogService.IsActive)
+            {
+                return MatchRegion(handle, rect, image, accuracy, false);
+            }
+            return MatchRegion(handle, rect, image, accuracy, true);
+        }
+
+        private Point MatchRegion(IntPtr handle, Rectangle rect, Image<Bgr, byte> image, double accuracy, bool log)
+        {
             Bitmap crop = CopyRegionToBuffer(rect);
             using (Image<Bgr, byte> source = new Image<Bgr, byte>(crop))
             {
@@ -677,8 +697,15 @@ namespace SnipBasic
                     double[] maxValues;
                     Point[] maxLocations;
                     result.MinMax(out _, out maxValues, out _, out maxLocations);
-                    if (maxValues[0] <= accuracy) return new Point(-1, -1);
-                    return new Point(maxLocations[0].X + image.Width / 2 + x, maxLocations[0].Y + image.Height / 2 + y);
+                    var name = IMGSource.GetImageName(image);
+                    if (maxValues[0] <= accuracy)
+                    {
+                        if (log) RuntimeLogService.ImageMissed(handle, name, rect);
+                        return new Point(-1, -1);
+                    }
+                    var point = new Point(maxLocations[0].X + image.Width / 2 + rect.X, maxLocations[0].Y + image.Height / 2 + rect.Y);
+                    if (log) RuntimeLogService.ImageFound(handle, name, rect, point, maxValues[0]);
+                    return point;
                 }
             }
         }
