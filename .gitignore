@@ -1,0 +1,22 @@
+# Visual Studio local state
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Build and intermediate output
+**/obj/
+**/bin/
+!**/bin/
+**/bin/**
+!**/bin/**/
+!**/bin/**/.scans/
+!**/bin/**/.scans/**
+!**/bin/**/.settings/
+!**/bin/**/.settings/**
+
+# Generated caches and OS files
+*.cache
+Thumbs.db
+.DS_Store
