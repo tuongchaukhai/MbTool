@@ -7,7 +7,14 @@
         mc:Ignorable="d"
         Title="SnipBasic" ResizeMode="NoResize">
     <Grid>
-        <DataGrid Name="myDataGrid" Margin="10" MaxHeight="610" VerticalAlignment="Top" HorizontalAlignment="Center"
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Menu Grid.Row="0">
+            <MenuItem Header="Settings" Click="ToolSettings_Click" />
+        </Menu>
+        <DataGrid Grid.Row="1" Name="myDataGrid" Margin="10" MaxHeight="610" VerticalAlignment="Top" HorizontalAlignment="Center"
               ScrollViewer.CanContentScroll="True"
                   ScrollViewer.VerticalScrollBarVisibility="Auto"
                   ScrollViewer.HorizontalScrollBarVisibility="Auto"
@@ -17,7 +24,7 @@
                   Sorting="myDataGrid_Sorting"             
                   ItemsSource="{Binding Path=phoneList,NotifyOnSourceUpdated = True, UpdateSourceTrigger=PropertyChanged}" CanUserAddRows="False">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="PHONE" Binding="{Binding Process.MainWindowTitle, UpdateSourceTrigger=PropertyChanged}" />
+                <DataGridTextColumn Header="PHONE" Binding="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" />
                 <!--<DataGridTextColumn Header="ADB ID" Binding="{Binding AdbId, UpdateSourceTrigger=PropertyChanged}" Width="50" />-->
                 <DataGridComboBoxColumn Header="TYPE" Width="Auto" SelectedItemBinding="{Binding Type, UpdateSourceTrigger=PropertyChanged}" ItemsSource="{Binding Source={x:Static local:PhoneData.Types}}">
                     <DataGridComboBoxColumn.ElementStyle>

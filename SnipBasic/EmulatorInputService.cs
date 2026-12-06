@@ -7,27 +7,21 @@ using System.Text;
 
 namespace SnipBasic
 {
-    internal enum EmulatorWindowMatch
-    {
-        ProcessName,
-        WindowTitle
-    }
-
     internal sealed class EmulatorTarget
     {
         public string Id { get; private set; }
         public string DisplayName { get; private set; }
-        public EmulatorWindowMatch Match { get; private set; }
-        public string Identifier { get; private set; }
-        public string FallbackTitle { get; private set; }
+        public string ProcessName { get; private set; }
+        public string TitleContains { get; private set; }
+        public string ExecutablePath { get; private set; }
 
-        public EmulatorTarget(string id, string displayName, EmulatorWindowMatch match, string identifier, string fallbackTitle = null)
+        public EmulatorTarget(string id, string displayName, string processName, string titleContains, string executablePath)
         {
             Id = id;
             DisplayName = displayName;
-            Match = match;
-            Identifier = identifier;
-            FallbackTitle = fallbackTitle;
+            ProcessName = processName;
+            TitleContains = titleContains;
+            ExecutablePath = executablePath;
         }
     }
 
@@ -38,6 +32,8 @@ namespace SnipBasic
         public int ProcessId { get; set; }
         public string ProcessName { get; set; }
         public string Title { get; set; }
+        public string ExecutablePath { get; set; }
+        public string DisplayText { get { return (Target == null ? "[unconfigured] " : "[" + Target.DisplayName + "] ") + ProcessName + " | " + (String.IsNullOrWhiteSpace(Title) ? "(no title)" : Title) + " | PID " + ProcessId + " | HWND 0x" + Handle.ToInt64().ToString("X"); } }
     }
 
     /// <summary>
@@ -55,57 +51,86 @@ namespace SnipBasic
         private const uint SkipDisabled = 0x0002;
         private const uint SkipTransparent = 0x0004;
 
-        private static readonly EmulatorTarget[] Targets =
+        private static EmulatorTarget[] Targets = new EmulatorTarget[0];
+
+        public static void ReloadTargets()
         {
-            new EmulatorTarget("memu", "MEmu", EmulatorWindowMatch.ProcessName, Setting.ProcessName, "MEmu"),
-            new EmulatorTarget("ldplayer", "LDPlayer", EmulatorWindowMatch.ProcessName, "dnplayer"),
-            new EmulatorTarget("nox", "Nox", EmulatorWindowMatch.WindowTitle, "Nox")
-        };
+            var settings = ToolSettingsStore.Load();
+            Targets = (settings.Targets ?? new List<EmulatorTargetSetting>())
+                .Select(target => new EmulatorTarget(target.Id, target.DisplayName, target.ProcessName, target.TitleContains, target.ExecutablePath))
+                .ToArray();
+        }
 
         public static IList<EmulatorWindowInfo> FindEmulatorWindows()
         {
+            return FindVisibleWindows().Where(window => window.Target != null).ToList();
+        }
+
+        public static IList<EmulatorWindowInfo> FindVisibleWindows()
+        {
+            if (!targetsLoaded)
+            {
+                ReloadTargets();
+                targetsLoaded = true;
+            }
+            var targets = Targets;
             var found = new List<EmulatorWindowInfo>();
             EnumWindows(delegate(IntPtr hwnd, IntPtr data)
             {
                 if (!IsWindowVisible(hwnd)) return true;
                 var titleLength = GetWindowTextLength(hwnd);
-                if (titleLength == 0) return true;
-                var titleBuilder = new StringBuilder(titleLength + 1);
-                GetWindowText(hwnd, titleBuilder, titleBuilder.Capacity);
+                var titleBuilder = new StringBuilder(Math.Max(titleLength + 1, 2));
+                if (titleLength > 0) GetWindowText(hwnd, titleBuilder, titleBuilder.Capacity);
                 var title = titleBuilder.ToString();
                 GetWindowThreadProcessId(hwnd, out var pid);
-                if (pid == 0) return true;
+                if (pid == 0) return true;  
 
                 string processName;
-                try { processName = Process.GetProcessById((int)pid).ProcessName; }
+                string executablePath;
+                try
+                {
+                    using (var process = Process.GetProcessById((int)pid))
+                    {
+                        processName = process.ProcessName;
+                        try { executablePath = process.MainModule.FileName; } catch { executablePath = ""; }
+                    }
+                }
                 catch { return true; }
 
-                foreach (var target in Targets)
+                EmulatorTarget matchedTarget = null;
+                foreach (var target in targets)
                 {
-                    var processMatch = target.Match == EmulatorWindowMatch.ProcessName &&
-                        processName.Equals(target.Identifier, StringComparison.OrdinalIgnoreCase);
-                    var titleMatch = target.Match == EmulatorWindowMatch.WindowTitle &&
-                        title.IndexOf(target.Identifier, StringComparison.OrdinalIgnoreCase) >= 0;
-                    var fallbackMatch = !String.IsNullOrEmpty(target.FallbackTitle) &&
-                        title.IndexOf(target.FallbackTitle, StringComparison.OrdinalIgnoreCase) >= 0;
+                    var processMatch = !String.IsNullOrWhiteSpace(target.ProcessName) &&
+                        NormalizeProcessName(processName).Equals(NormalizeProcessName(target.ProcessName), StringComparison.OrdinalIgnoreCase);
+                    var titleMatch = !String.IsNullOrWhiteSpace(target.TitleContains) &&
+                        title.IndexOf(target.TitleContains, StringComparison.OrdinalIgnoreCase) >= 0;
+                    var pathMatch = PathsEqual(target.ExecutablePath, executablePath);
 
-                    if (processMatch || titleMatch || fallbackMatch)
+                    if (processMatch || titleMatch || pathMatch)
                     {
-                        found.Add(new EmulatorWindowInfo
-                        {
-                            Target = target,
-                            Handle = hwnd,
-                            ProcessId = (int)pid,
-                            ProcessName = processName,
-                            Title = title
-                        });
+                        matchedTarget = target;
                         break;
                     }
                 }
+                found.Add(new EmulatorWindowInfo { Target = matchedTarget, Handle = hwnd, ProcessId = (int)pid, ProcessName = processName, Title = title, ExecutablePath = executablePath });
                 return true;
             }, IntPtr.Zero);
 
             return found.GroupBy(window => window.Handle).Select(group => group.First()).ToList();
+        }
+
+        private static bool targetsLoaded;
+
+        private static string NormalizeProcessName(string name)
+        {
+            return System.IO.Path.GetFileNameWithoutExtension(name ?? String.Empty).Trim();
+        }
+
+        private static bool PathsEqual(string left, string right)
+        {
+            if (String.IsNullOrWhiteSpace(left) || String.IsNullOrWhiteSpace(right)) return false;
+            try { return String.Equals(System.IO.Path.GetFullPath(left), System.IO.Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase); }
+            catch { return String.Equals(left.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase); }
         }
 
         public static bool IsWindowAlive(IntPtr hwnd)
@@ -115,9 +140,16 @@ namespace SnipBasic
 
         public static void Click(IntPtr topLevelWindow, int x, int y)
         {
-            if (!IsWindow(topLevelWindow)) return;
-            if (!GetClientRect(topLevelWindow, out var clientRect)) return;
-            if (x < 0 || y < 0 || x >= clientRect.Right || y >= clientRect.Bottom) return;
+            string ignored;
+            TryClick(topLevelWindow, x, y, out ignored);
+        }
+
+        public static bool TryClick(IntPtr topLevelWindow, int x, int y, out string result)
+        {
+            if (!IsWindow(topLevelWindow)) { result = "HWND không còn tồn tại."; return false; }
+            if (!GetClientRect(topLevelWindow, out var clientRect)) { result = "Không lấy được client rect."; return false; }
+            if (x < 0 || y < 0 || x >= clientRect.Right || y >= clientRect.Bottom)
+            { result = "Tọa độ ngoài vùng client (kích thước " + clientRect.Right + "x" + clientRect.Bottom + ")."; return false; }
 
             var childX = x;
             var childY = y;
@@ -125,9 +157,33 @@ namespace SnipBasic
             var lParam = MakeLParam(childX, childY);
 
             // Use the same background-window strategy as EmulatorClickBench.
-            PostMessage(targetWindow, WmMouseMove, new IntPtr(MkLeftButton), lParam);
-            PostMessage(targetWindow, WmLeftButtonDown, new IntPtr(MkLeftButton), lParam);
-            PostMessage(targetWindow, WmLeftButtonUp, IntPtr.Zero, lParam);
+            var moveOk = PostMessage(targetWindow, WmMouseMove, new IntPtr(MkLeftButton), lParam);
+            var moveError = Marshal.GetLastWin32Error();
+            var downOk = PostMessage(targetWindow, WmLeftButtonDown, new IntPtr(MkLeftButton), lParam);
+            var downError = Marshal.GetLastWin32Error();
+            var upOk = PostMessage(targetWindow, WmLeftButtonUp, IntPtr.Zero, lParam);
+            var upError = Marshal.GetLastWin32Error();
+            result = "Top HWND=0x" + topLevelWindow.ToInt64().ToString("X") + ", target HWND=0x" + targetWindow.ToInt64().ToString("X") + ". " +
+                "Move=" + MessageResult(moveOk, moveError) + "; Down=" + MessageResult(downOk, downError) + "; Up=" + MessageResult(upOk, upError) + ".";
+            return moveOk && downOk && upOk;
+        }
+
+        private static string MessageResult(bool ok, int error) { return ok ? "OK" : "FAIL Win32=" + error; }
+
+        public static bool TryScreenToClient(IntPtr hwnd, int screenX, int screenY, out int x, out int y)
+        {
+            var point = new NativePoint { X = screenX, Y = screenY };
+            var ok = ScreenToClient(hwnd, ref point);
+            x = point.X; y = point.Y;
+            return ok;
+        }
+
+        public static bool TryGetCursorPosition(out int x, out int y)
+        {
+            var point = new NativePoint();
+            var ok = GetCursorPos(out point);
+            x = point.X; y = point.Y;
+            return ok;
         }
 
         public static void ScrollDown(IntPtr topLevelWindow, int x, int y, IntPtr wParam)
@@ -175,6 +231,8 @@ namespace SnipBasic
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
         [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hwnd, out NativeRect rect);
         [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr hwnd, ref NativePoint point);
+        [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr hwnd, ref NativePoint point);
+        [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
         [DllImport("user32.dll")] private static extern IntPtr ChildWindowFromPointEx(IntPtr hwnd, NativePoint point, uint flags);
         [DllImport("user32.dll")] private static extern int MapWindowPoints(IntPtr from, IntPtr to, ref NativePoint point, uint count);
         [DllImport("user32.dll", SetLastError = true)] private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);

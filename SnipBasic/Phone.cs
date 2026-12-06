@@ -14,6 +14,7 @@ namespace SnipBasic
         public Process Process { get; set; }
         public int ProcessId { get; set; }
         public string EmulatorId { get; set; }
+        public string DisplayName { get; set; }
         public string WindowTitle { get; set; }
         public string AdbId { get; set; }
         public string Type { get; set; }
@@ -73,6 +74,7 @@ namespace SnipBasic
                     Process = phoneProcess,
                     ProcessId = window.ProcessId,
                     EmulatorId = window.Target.Id,
+                    DisplayName = String.IsNullOrWhiteSpace(window.Title) ? window.Target.DisplayName : window.Title,
                     WindowTitle = window.Title,
                     hWnd = window.Handle,
                     Type = GetPhoneType(window.Title),

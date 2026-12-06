@@ -110,6 +110,8 @@
     </ApplicationDefinition>
     <Compile Include="Action.cs" />
     <Compile Include="EmulatorInputService.cs" />
+    <Compile Include="ToolSettings.cs" />
+    <Compile Include="ToolSettingsWindow.cs" />
     <Compile Include="IMGSearch.cs" />
     <Compile Include="Phone.cs" />
     <Compile Include="Setting.cs" />

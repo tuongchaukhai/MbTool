@@ -34,6 +34,17 @@ namespace SnipBasic
             timerProcess.Start();
         }
 
+        private void ToolSettings_Click(object sender, RoutedEventArgs e)
+        {
+            var settingsWindow = new ToolSettingsWindow { Owner = this };
+            if (settingsWindow.ShowDialog() == true)
+            {
+                pdata.AddPhone();
+                pdata.RemovePhone();
+                myDataGrid.ItemsSource = PhoneData.phoneList;
+            }
+        }
+
         private bool isTaskExecuting = false;
 
         Stopwatch watch = new Stopwatch();
@@ -71,7 +82,7 @@ namespace SnipBasic
             double gridWidth = myDataGrid.ActualWidth; //lấy width của myDataGrid
             double gridHeight = myDataGrid.ActualHeight; //lấy height
             double windowWidth = gridWidth + 40;
-            double windowHeight = gridHeight + 60;
+            double windowHeight = gridHeight + 95;
 
             this.Width = windowWidth; //this tức là cái width của form này
             this.Height = windowHeight;
