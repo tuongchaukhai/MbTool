@@ -12,6 +12,9 @@ namespace SnipBasic
     public class PhoneModel : INotifyPropertyChanged
     {
         public Process Process { get; set; }
+        public int ProcessId { get; set; }
+        public string EmulatorId { get; set; }
+        public string WindowTitle { get; set; }
         public string AdbId { get; set; }
         public string Type { get; set; }
         private string _action;
@@ -57,42 +60,47 @@ namespace SnipBasic
 
         public void AddPhone()
         {
-            Process[] processes = Process.GetProcessesByName(Setting.ProcessName); //lấy processName từ class Setting
-                                                                                   //Duyệt tìm xem có process nào chưa tồn tại trong phoneList không, có thì cho vào notInPhoneList
-                                                                                   //var notInPhoneList = processes.Where(p => !phoneList.Any(phone => phone.Process.MainWindowHandle == p.MainWindowHandle));
-            var notInPhoneList = processes.Where(p => !phoneList.Any(phone => phone.Process.MainWindowTitle == p.MainWindowTitle) && p.MainWindowHandle != IntPtr.Zero && p.MainWindowTitle.Length > 0);
-            var phonesToAdd = notInPhoneList.Select(phoneProcess => new PhoneModel
+            var windows = EmulatorInputService.FindEmulatorWindows();
+            var windowsToAdd = windows.Where(window => !phoneList.Any(phone => phone.hWnd == window.Handle));
+            foreach (var window in windowsToAdd)
             {
-                Process = phoneProcess,
-                hWnd = phoneProcess.MainWindowHandle,
-                Type = GetPhoneType(phoneProcess.MainWindowTitle),
-                Action = "START"
-            }).ToList();
+                Process phoneProcess;
+                try { phoneProcess = Process.GetProcessById(window.ProcessId); }
+                catch { continue; }
+
+                var phone = new PhoneModel
+                {
+                    Process = phoneProcess,
+                    ProcessId = window.ProcessId,
+                    EmulatorId = window.Target.Id,
+                    WindowTitle = window.Title,
+                    hWnd = window.Handle,
+                    Type = GetPhoneType(window.Title),
+                    Action = "START"
+                };
+                phone.timerSet = new TimerSet(phone);
+                phoneList.Add(phone);
+            }
+
             string GetPhoneType(string windowTitle)
             {
                 switch (windowTitle)
                 {
-                    default:
-                        return "SNIP";
+                    default: return "SNIP";
                 }
-            }
-            foreach (var phone in phonesToAdd)
-            {
-                phone.timerSet = new TimerSet(phone);
-                phoneList.Add(phone);
             }
         }   
         public void RemovePhone()
         {
-            Process[] processes = Process.GetProcessesByName(Setting.ProcessName);
-
-            //tìm những phone nào trong phoneList không còn tồn tại trong process (tức là đã tắt) thì sẽ cho hết vào phoneModelsNotRunning
-            var phoneModelsNotRunning = phoneList.Where(phone => !processes.Any(process => process.MainWindowHandle == phone.Process.MainWindowHandle)).ToList();
+            var currentWindows = EmulatorInputService.FindEmulatorWindows();
+            var phoneModelsNotRunning = phoneList.Where(phone =>
+                !currentWindows.Any(window => window.Handle == phone.hWnd && window.ProcessId == phone.ProcessId)).ToList();
 
             phoneModelsNotRunning.ForEach(phone => phone.timerSet.TimerStopAll()); //mỗi cái trong phoneModelsNotRunning sẽ thực hiện TimerStop
             foreach (var phone in phoneModelsNotRunning)
             {
                 phoneList.Remove(phone);
+                phone.Process.Dispose();
             }
         }
     }

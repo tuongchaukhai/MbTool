@@ -9,28 +9,7 @@ namespace SnipBasic
     public class Action
     {
         Random rd = new Random();
-        const uint WM_LBUTTONDOWN = 0x0201;
-        const uint WM_LBUTTONUP = 0x0202;
-        const uint WM_MOUSEWHEEL = 0X020A;
-
         Stopwatch watch = new Stopwatch();
-
-        /////// DLL _ Send/PostMessage _ MakePARAM      
-        #region DLL _ Send/PostMessage _ MakePARAM
-        [DllImport("user32.dll")]
-        public static extern int SendMessage(IntPtr hWnd, uint Msg, int wParam, int lParam);
-
-        [DllImport("user32.dll")]
-        public static extern bool PostMessage(IntPtr hWnd, uint Msg, int wParam, int lParam);
-
-        private static int MakeLParam(int LoWord, int HiWord) { return (int)((HiWord << 16) | (LoWord & 0xffff)); }
-
-        internal static IntPtr MAKEWPARAM(int direction, float multiplier, uint button)
-        {
-            int delta = (int)(SystemInformation.MouseWheelScrollDelta * multiplier);
-            return (IntPtr)(((delta << 16) * Math.Sign(direction) | (ushort)button));
-        }
-        #endregion
 
         /////// Click Trade Station
         //public int y;
@@ -108,41 +87,22 @@ namespace SnipBasic
 
         /////// Click
         #region Click
-        public async void Click(IntPtr hWnd, int x, int y)
+        public void Click(IntPtr hWnd, int x, int y)
         {
 
             int tempx = rd.Next(-5, 5);
             int tempy = rd.Next(-1, 1);
-            int tempPos = MakeLParam(x +tempx , y +tempy);
-            SendMessage(hWnd, WM_LBUTTONDOWN, 0x00000001, tempPos);
-            SendMessage(hWnd, WM_LBUTTONUP, 0x00000000, tempPos);
+            EmulatorInputService.Click(hWnd, x + tempx, y + tempy);
         }
         #endregion
         /////// ScrollDown
         #region Scroll_Down
-        public struct Rect
-        {
-            public int Left { get; set; }
-            public int Top { get; set; }
-            public int Right { get; set; }
-            public int Bottom { get; set; }
-        }
-
-        [DllImport("user32.dll")]
-        public static extern bool GetWindowRect(IntPtr hwnd, ref Rect rectangle);
         public void ScrollDown(IntPtr hWnd, int x, int y)
         {
-            Rect rect = new Rect();
-            GetWindowRect(hWnd, ref rect);
-            int xx = rect.Left;
-            int yy = rect.Top;
             int directionDown = -1;
-
-            // Scrolls [Handle] down by 1/2 wheel rotation with Left Button pressed
-            IntPtr wParam = MAKEWPARAM(directionDown, .9f, 0x0001);
-            IntPtr lParam = (IntPtr)MakeLParam(xx + x, yy + y);
-
-            PostMessage(hWnd, WM_MOUSEWHEEL, (int)wParam, (int)lParam);
+            int delta = (int)(SystemInformation.MouseWheelScrollDelta * .9f);
+            IntPtr wParam = new IntPtr(((delta << 16) * Math.Sign(directionDown) | (ushort)0x0001));
+            EmulatorInputService.ScrollDown(hWnd, x, y, wParam);
         }
         #endregion
 
