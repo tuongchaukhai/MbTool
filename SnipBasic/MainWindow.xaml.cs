@@ -16,12 +16,21 @@ namespace SnipBasic
     {
         PhoneData pdata = new PhoneData();
         private RuntimeLogWindow runtimeLogWindow;
+        private readonly DispatcherTimer saveWindowSizeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         public static DataGrid MyDataGrid;
         Random rd = new Random();
         DispatcherTimer timerProcess = new DispatcherTimer() { Interval = TimeSpan.FromMilliseconds(Setting.DelayProcess) };
         public MainWindow()
         {
             InitializeComponent();
+            double savedWidth, savedHeight;
+            if (WindowSizeStore.TryLoad(out savedWidth, out savedHeight))
+            {
+                Width = Math.Max(MinWidth, Math.Min(savedWidth, SystemParameters.WorkArea.Width));
+                Height = Math.Max(MinHeight, Math.Min(savedHeight, SystemParameters.WorkArea.Height));
+            }
+            saveWindowSizeTimer.Tick += SaveWindowSizeTimer_Tick;
+            SizeChanged += MainWindow_SizeChanged;
             MyDataGrid = myDataGrid;
             myDataGrid.ItemsSource = PhoneData.phoneList;
             PhoneData.phoneList.CollectionChanged += PhoneList_CollectionChanged;
@@ -29,6 +38,24 @@ namespace SnipBasic
             timerProcess.Tick += TimerProcess_Tick;
             timerProcess.Start();
             Closed += MainWindow_Closed;
+        }
+
+        private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (WindowState != WindowState.Normal) return;
+            saveWindowSizeTimer.Stop();
+            saveWindowSizeTimer.Start();
+        }
+
+        private void SaveWindowSizeTimer_Tick(object sender, EventArgs e)
+        {
+            saveWindowSizeTimer.Stop();
+            SaveWindowSize();
+        }
+
+        private void SaveWindowSize()
+        {
+            if (WindowState == WindowState.Normal) WindowSizeStore.Save(ActualWidth, ActualHeight);
         }
 
         private async void ToolSettings_Click(object sender, RoutedEventArgs e)
@@ -89,6 +116,8 @@ namespace SnipBasic
 
         private void MainWindow_Closed(object sender, EventArgs e)
         {
+            saveWindowSizeTimer.Stop();
+            SaveWindowSize();
             timerProcess.Stop();
             if (runtimeLogWindow != null) runtimeLogWindow.Close();
             PhoneData.phoneList.CollectionChanged -= PhoneList_CollectionChanged;

@@ -112,6 +112,7 @@
     <Compile Include="EmulatorInputService.cs" />
     <Compile Include="RuntimeLogService.cs" />
     <Compile Include="RuntimeLogWindow.cs" />
+    <Compile Include="WindowSizeStore.cs" />
     <Compile Include="ToolSettings.cs" />
     <Compile Include="ToolSettingsWindow.cs" />
     <Compile Include="IMGSearch.cs" />

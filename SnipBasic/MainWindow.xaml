@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SnipBasic"
         mc:Ignorable="d"
-        Title="SnipBasic" Width="520" Height="310" MinWidth="430" MinHeight="235"
+        Title="SnipBasic" Width="440" Height="210" MinWidth="380" MinHeight="190"
         ResizeMode="CanResizeWithGrip" WindowStartupLocation="CenterScreen"
         Background="#F3F5F8" FontFamily="Segoe UI" FontSize="13">
     <Window.Resources>
@@ -30,14 +30,14 @@
         </Style>
     </Window.Resources>
 
-    <Grid Margin="10">
+    <Grid Margin="7">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0" Background="White" BorderBrush="{StaticResource BorderSoft}" BorderThickness="1"
-                CornerRadius="10" Padding="11" Margin="0,0,0,8">
+                CornerRadius="9" Padding="8" Margin="0,0,0,5">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -61,9 +61,8 @@
         </Border>
 
         <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderSoft}" BorderThickness="1"
-                CornerRadius="10" Padding="7">
+                CornerRadius="9" Padding="4">
             <Grid>
-                <Grid>
                     <DataGrid Name="myDataGrid"
                               ScrollViewer.CanContentScroll="True"
                               ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -71,7 +70,7 @@
                               AutoGenerateColumns="False" SelectionUnit="FullRow"
                               Sorting="myDataGrid_Sorting" CanUserAddRows="False"
                               CanUserResizeRows="False" HeadersVisibility="Column"
-                              RowHeight="38" ColumnHeaderHeight="32"
+                              RowHeight="32" ColumnHeaderHeight="27"
                               Background="White" BorderThickness="0"
                               HorizontalGridLinesBrush="#EAECF0" VerticalGridLinesBrush="Transparent"
                               AlternatingRowBackground="#FAFBFC" GridLinesVisibility="Horizontal">
@@ -106,9 +105,9 @@
                             </Style>
                         </DataGrid.Resources>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="GIẢ LẬP" Width="*" MinWidth="135"
+                            <DataGridTextColumn Header="GIẢ LẬP" Width="*" MinWidth="100"
                                                 Binding="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" />
-                            <DataGridComboBoxColumn Header="CHẾ ĐỘ" Width="100"
+                            <DataGridComboBoxColumn Header="CHẾ ĐỘ" Width="88"
                                                     SelectedItemBinding="{Binding Type, UpdateSourceTrigger=PropertyChanged}"
                                                     ItemsSource="{Binding Source={x:Static local:PhoneData.Types}}">
                                 <DataGridComboBoxColumn.ElementStyle>
@@ -120,11 +119,11 @@
                                     </Style>
                                 </DataGridComboBoxColumn.ElementStyle>
                             </DataGridComboBoxColumn>
-                            <DataGridTemplateColumn Header="ĐIỀU KHIỂN" Width="100">
+                            <DataGridTemplateColumn Header="ĐIỀU KHIỂN" Width="88">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Button Click="btnAction_Click" Tag="{Binding}" Padding="5,3" MinHeight="28"
-                                                FontWeight="SemiBold" Cursor="Hand" BorderThickness="1">
+                                        <Button Click="btnAction_Click" Tag="{Binding}" Padding="3,2" MinHeight="25"
+                                                FontSize="11" FontWeight="SemiBold" Cursor="Hand" BorderThickness="1">
                                             <Button.Style>
                                                 <Style TargetType="Button">
                                                     <Setter Property="Content" Value="BẮT ĐẦU" />
@@ -160,7 +159,6 @@
                     <TextBlock x:Name="emptyState" Text="Chưa thấy giả lập" FontSize="13" FontWeight="SemiBold"
                                Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center"
                                VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed" />
-                </Grid>
             </Grid>
         </Border>
     </Grid>
