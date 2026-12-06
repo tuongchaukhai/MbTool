@@ -1,0 +1,2 @@
+Xicon10  // bảng lúc mới mở game (lúc chọn server)
+Xicon11  // bảng Hot & New
