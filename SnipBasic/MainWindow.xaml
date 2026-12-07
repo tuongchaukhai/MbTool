@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SnipBasic"
         mc:Ignorable="d"
-        Title="SnipBasic" Width="440" Height="210" MinWidth="380" MinHeight="190"
+        Title="SnipBasic" Width="440" Height="210" MinWidth="320" MinHeight="190"
         ResizeMode="CanResizeWithGrip" WindowStartupLocation="CenterScreen"
         Background="#F3F5F8" FontFamily="Segoe UI" FontSize="13">
     <Window.Resources>
@@ -40,6 +40,7 @@
                 CornerRadius="9" Padding="8" Margin="0,0,0,5">
             <Grid>
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
@@ -49,13 +50,13 @@
                     <TextBlock Text="SnipBasic" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" />
                     <TextBlock Text="v1.0" Margin="7,2,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="11" />
                 </StackPanel>
-                <Border Grid.Column="1" Background="#EFF4FF" CornerRadius="9" Padding="8,5"
+                <Border Grid.Column="2" Background="#EFF4FF" CornerRadius="9" Padding="8,5"
                         VerticalAlignment="Center" Margin="0,0,7,0">
                     <TextBlock x:Name="phoneCountText" Text="0 giả lập" Foreground="#344E8C" FontSize="11" FontWeight="SemiBold" />
                 </Border>
-                <Button Grid.Column="2" Content="▤" ToolTip="Live log" Click="LiveLog_Click"
+                <Button Grid.Column="3" Content="▤" ToolTip="Live log" Click="LiveLog_Click"
                         Style="{StaticResource UtilityButton}" VerticalAlignment="Center" Width="34" Padding="3" Margin="0,0,6,0" />
-                <Button Grid.Column="3" Content="⚙" ToolTip="Settings" Click="ToolSettings_Click"
+                <Button Grid.Column="4" Content="⚙" ToolTip="Settings" Click="ToolSettings_Click"
                         Style="{StaticResource UtilityButton}" VerticalAlignment="Center" Width="34" Padding="3" />
             </Grid>
         </Border>
@@ -105,9 +106,9 @@
                             </Style>
                         </DataGrid.Resources>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="GIẢ LẬP" Width="*" MinWidth="100"
+                            <DataGridTextColumn Header="GIẢ LẬP" Width="0.9*" MinWidth="0"
                                                 Binding="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" />
-                            <DataGridComboBoxColumn Header="CHẾ ĐỘ" Width="88"
+                            <DataGridComboBoxColumn Header="CHẾ ĐỘ" Width="0.6*" MinWidth="0"
                                                     SelectedItemBinding="{Binding Type, UpdateSourceTrigger=PropertyChanged}"
                                                     ItemsSource="{Binding Source={x:Static local:PhoneData.Types}}">
                                 <DataGridComboBoxColumn.ElementStyle>
@@ -119,7 +120,7 @@
                                     </Style>
                                 </DataGridComboBoxColumn.ElementStyle>
                             </DataGridComboBoxColumn>
-                            <DataGridTemplateColumn Header="ĐIỀU KHIỂN" Width="88">
+                            <DataGridTemplateColumn Header="ĐIỀU KHIỂN" Width="0.8*" MinWidth="0">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <Button Click="btnAction_Click" Tag="{Binding}" Padding="3,2" MinHeight="25"
@@ -156,9 +157,15 @@
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <TextBlock x:Name="emptyState" Text="Chưa thấy giả lập" FontSize="13" FontWeight="SemiBold"
-                               Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center"
-                               VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed" />
+                    <Grid IsHitTestVisible="False" Panel.ZIndex="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="27" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="emptyState" Grid.Row="1" Text="Chưa thấy giả lập" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" TextAlignment="Center" Visibility="Collapsed" />
+                    </Grid>
             </Grid>
         </Border>
     </Grid>

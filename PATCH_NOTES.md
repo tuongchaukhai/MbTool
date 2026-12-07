@@ -1,5 +1,63 @@
 # Patch notes
 
+## 2026-12-07 · 18:49:51 ICT
+
+### Thu cột, căn trạng thái trống và căn tọa độ dò ảnh
+
+- Bỏ giới hạn tối thiểu của cả ba cột; chuyển sang tỷ lệ co giãn để cột giả lập thu nhỏ khi cửa sổ hẹp.
+- Đổi bố cục header để tên và version nằm ở vùng Auto riêng, không bị cột nút đè khi thu nhỏ; giảm MinWidth cửa sổ xuống 320 px.
+- Căn “Chưa thấy giả lập” vào giữa phần thân bảng bên dưới hàng tiêu đề.
+- Dò ảnh trước đây lấy bitmap từ toàn bộ cửa sổ ngoài, trong khi click dùng tọa độ client. Nay tính offset mép cửa sổ và đọc vùng ảnh tương ứng với client, để tọa độ dò và click cùng gốc. `Confirm.bmp` có trong output Debug (29×11), được dò trong ROI (440,410)-(525,440) với ngưỡng 0.96 sau chuỗi click Buy.
+- Không có cửa sổ giả lập đang mở để đối chiếu trực tiếp ảnh `Confirm.bmp` trên màn hình; vì vậy nguyên nhân lệch gốc đã sửa theo code, nhưng cần xác nhận runtime khi giả lập mở. Version giữ ở 1.0.
+
+**Tệp:** `SnipBasic/MainWindow.xaml`, `SnipBasic/IMGSearch.cs`, `PATCH_NOTES.md`
+**Build:** Debug thành công, 0 lỗi.
+
+## 2026-12-06 · 20:54:44 ICT
+
+### Ghi nhớ kích thước cửa sổ
+
+- Lưu chiều rộng và chiều cao cửa sổ chính sau khi resize (ghi trễ 350 ms để tránh ghi file liên tục trong lúc kéo).
+- Khôi phục kích thước ở lần chạy tiếp theo, giới hạn theo kích thước tối thiểu của UI và vùng làm việc màn hình.
+- Lưu trong `%LocalAppData%\SnipBasic\window-size.ini`; không lưu vị trí hay trạng thái giả lập.
+- Giữ version ứng dụng ở 1.0.
+
+**Tệp:** `SnipBasic/WindowSizeStore.cs`, `SnipBasic/MainWindow.xaml.cs`, `SnipBasic/SnipBasic.csproj`, `PATCH_NOTES.md`
+**Build:** Debug thành công, 0 lỗi.
+
+## 2026-12-06 · 20:52:00 ICT
+
+### Bỏ phần trống sau cột điều khiển
+
+- Bỏ giới hạn tối đa của cột tên để cột tự dùng phần chiều ngang còn lại, tránh khoảng trống sau cột điều khiển.
+- Giảm MinWidth cột giả lập từ 110 xuống 100 px để cửa sổ hẹp vẫn bố trí được.
+- Giữ version ứng dụng ở 1.0.
+
+**Tệp:** `SnipBasic/MainWindow.xaml`, `PATCH_NOTES.md`
+**Build:** Debug thành công, 0 lỗi.
+
+## 2026-12-06 · 20:50:20 ICT
+
+### Cân lại độ rộng bảng chính
+
+- Giảm chiều cao mặc định xuống 440×210 để bớt khoảng trống dưới hàng giả lập.
+- Cho cột tên giãn theo không gian nhưng giới hạn tối đa 190 px; giảm vùng trống lệch bên phải mà không để cột tên chiếm quá nhiều chiều ngang.
+- Giữ version ứng dụng ở 1.0.
+
+**Tệp:** `SnipBasic/MainWindow.xaml`, `PATCH_NOTES.md`
+**Build:** Debug thành công, 0 lỗi.
+
+## 2026-12-06 · 20:48:04 ICT
+
+### Thu gọn giao diện chính
+
+- Giữ version ứng dụng ở 1.0 và thu cửa sổ mặc định từ 520×310 xuống 440×225; giảm kích thước tối thiểu để phù hợp màn hình nhỏ.
+- Giảm độ rộng cột tên giả lập từ co giãn toàn bộ sang 145 px; thu cột chế độ/nút điều khiển, chiều cao hàng và tiêu đề.
+- Giảm lề và padding quanh header/bảng; bỏ một Grid lồng không cần thiết. Khoảng trống lớn bên dưới hàng dữ liệu giảm theo chiều cao cửa sổ, còn vùng bảng vẫn tự mở rộng nếu người dùng có nhiều giả lập.
+
+**Tệp:** `SnipBasic/MainWindow.xaml`, `PATCH_NOTES.md`
+**Build:** Debug thành công, 0 lỗi.
+
 ## 2026-12-06 · 20:32:10 ICT
 
 ### Đặt và hiển thị version 1.0
