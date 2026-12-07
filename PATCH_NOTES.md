@@ -1,5 +1,27 @@
 # Patch notes
 
+## 2026-12-07 · 19:14:13 ICT
+
+### Khôi phục cách dò ảnh trước đó
+
+- Hoàn tác phần bù offset khung cửa sổ trong `IMGSearch` vì làm luồng dò ảnh không hoạt động trên cấu hình giả lập hiện tại.
+- Trở lại dò trực tiếp vùng theo tọa độ đã dùng trước thay đổi; giữ các log phát hiện ảnh/lỗi hiện có.
+- Giữ các chỉnh sửa UI cột, căn chữ và màu nút; version vẫn là 1.0.
+
+**Tệp:** `SnipBasic/IMGSearch.cs`, `PATCH_NOTES.md`
+**Build:** Debug thành công, 0 lỗi.
+
+## 2026-12-07 · 19:09:40 ICT
+
+### Căn tên giả lập và phân biệt màu nút
+
+- Căn `TextBlock` tên giả lập vào giữa hàng theo chiều dọc và thêm dấu ba chấm khi tên dài hơn cột.
+- Dùng nền xanh lá chữ trắng cho BẮT ĐẦU, đỏ chữ trắng cho DỪNG và cam chữ trắng cho CẢNH BÁO để phân biệt trạng thái rõ hơn.
+- Giữ version ứng dụng ở 1.0.
+
+**Tệp:** `SnipBasic/MainWindow.xaml`, `PATCH_NOTES.md`
+**Build:** Debug thành công, 0 lỗi.
+
 ## 2026-12-07 · 18:49:51 ICT
 
 ### Thu cột, căn trạng thái trống và căn tọa độ dò ảnh

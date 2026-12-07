@@ -487,27 +487,12 @@ namespace SnipBasic
         const uint PW_RENDERFULLCONTENT = 0x00000002;
         const uint PW_CLIENTONLY = 0x00000001;
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct CaptureRect { public int Left, Top, Right, Bottom; }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct CapturePoint { public int X, Y; }
-
         [DllImport("User32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         static extern bool PrintWindow(IntPtr hwnd, IntPtr hDC, uint nFlags);
 
         [DllImport("user32.dll")]
         static extern bool GetWindowRect(IntPtr handle, ref Rectangle rect);
-
-        [DllImport("user32.dll", EntryPoint = "GetWindowRect")]
-        private static extern bool GetWindowRectNative(IntPtr handle, out CaptureRect rect);
-
-        [DllImport("user32.dll", EntryPoint = "GetClientRect")]
-        private static extern bool GetClientRectNative(IntPtr handle, out CaptureRect rect);
-
-        [DllImport("user32.dll", EntryPoint = "ClientToScreen")]
-        private static extern bool ClientToScreenNative(IntPtr handle, ref CapturePoint point);
 
         static Bitmap CropImage(Bitmap source, Rectangle section)
         {
@@ -553,22 +538,6 @@ namespace SnipBasic
             IntPtr hdc = captureGraphics.GetHdc();
             try { return PrintWindow(handle, hdc, PW_RENDERFULLCONTENT); }
             finally { captureGraphics.ReleaseHdc(hdc); }
-        }
-
-        private static bool TryGetClientFrameOffset(IntPtr handle, out int offsetX, out int offsetY)
-        {
-            offsetX = offsetY = 0;
-            CaptureRect windowRect, clientRect;
-            var clientOrigin = new CapturePoint();
-            if (!GetWindowRectNative(handle, out windowRect) ||
-                !GetClientRectNative(handle, out clientRect) ||
-                clientRect.Right <= 0 || clientRect.Bottom <= 0 ||
-                !ClientToScreenNative(handle, ref clientOrigin)) return false;
-            offsetX = clientOrigin.X - windowRect.Left;
-            offsetY = clientOrigin.Y - windowRect.Top;
-            return offsetX >= 0 && offsetY >= 0 &&
-                offsetX + clientRect.Right <= windowRect.Right - windowRect.Left &&
-                offsetY + clientRect.Bottom <= windowRect.Bottom - windowRect.Top;
         }
 
         private bool IsValidRegion(Rectangle rect, Image<Bgr, byte> template)
@@ -699,15 +668,9 @@ namespace SnipBasic
         private Point FindTemplate(IntPtr handle, int x, int y, int xx, int yy, Image<Bgr, byte> image, double accuracy)
         {
             Rectangle rect = new Rectangle(x, y, xx - x, yy - y);
-            if (!TryGetClientFrameOffset(handle, out var frameX, out var frameY))
+            if (!IsValidRegion(rect, image))
             {
-                if (RuntimeLogService.IsActive) RuntimeLogService.Error("HWND " + handle.ToInt64().ToString("X"), "Tọa độ khung hình", "Không tính được phần viền để căn vùng dò về client area.");
-                return new Point(-1, -1);
-            }
-            var captureRect = new Rectangle(rect.X + frameX, rect.Y + frameY, rect.Width, rect.Height);
-            if (!IsValidRegion(captureRect, image))
-            {
-                if (RuntimeLogService.IsActive) RuntimeLogService.Error("HWND " + handle.ToInt64().ToString("X"), "Quét ảnh", "Vùng quét không hợp lệ hoặc vượt kích thước khung hình: " + rect);
+                if (RuntimeLogService.IsActive) RuntimeLogService.Error("HWND " + handle.ToInt64().ToString("X"), "Quét ảnh", "Vùng quét không hợp lệ hoặc vượt kích thước màn hình giả lập: " + rect);
                 if (RuntimeLogService.IsActive) RuntimeLogService.ImageMissed(handle, IMGSource.GetImageName(image), rect);
                 return new Point(-1, -1);
             }
@@ -719,14 +682,14 @@ namespace SnipBasic
             }
             if (!RuntimeLogService.IsActive)
             {
-                return MatchRegion(handle, rect, captureRect, image, accuracy, false);
+                return MatchRegion(handle, rect, image, accuracy, false);
             }
-            return MatchRegion(handle, rect, captureRect, image, accuracy, true);
+            return MatchRegion(handle, rect, image, accuracy, true);
         }
 
-        private Point MatchRegion(IntPtr handle, Rectangle rect, Rectangle captureRect, Image<Bgr, byte> image, double accuracy, bool log)
+        private Point MatchRegion(IntPtr handle, Rectangle rect, Image<Bgr, byte> image, double accuracy, bool log)
         {
-            Bitmap crop = CopyRegionToBuffer(captureRect);
+            Bitmap crop = CopyRegionToBuffer(rect);
             using (Image<Bgr, byte> source = new Image<Bgr, byte>(crop))
             {
                 using (Image<Gray, float> result = source.MatchTemplate(image, Emgu.CV.CvEnum.TemplateMatchingType.CcoeffNormed))
@@ -740,7 +703,6 @@ namespace SnipBasic
                         if (log) RuntimeLogService.ImageMissed(handle, name, rect);
                         return new Point(-1, -1);
                     }
-                    // Search/click coordinates are both relative to the emulator client area.
                     var point = new Point(maxLocations[0].X + image.Width / 2 + rect.X, maxLocations[0].Y + image.Height / 2 + rect.Y);
                     if (log) RuntimeLogService.ImageFound(handle, name, rect, point, maxValues[0]);
                     return point;

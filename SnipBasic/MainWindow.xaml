@@ -107,7 +107,14 @@
                         </DataGrid.Resources>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="GIẢ LẬP" Width="0.9*" MinWidth="0"
-                                                Binding="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" />
+                                                Binding="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
                             <DataGridComboBoxColumn Header="CHẾ ĐỘ" Width="0.6*" MinWidth="0"
                                                     SelectedItemBinding="{Binding Type, UpdateSourceTrigger=PropertyChanged}"
                                                     ItemsSource="{Binding Source={x:Static local:PhoneData.Types}}">
@@ -128,21 +135,21 @@
                                             <Button.Style>
                                                 <Style TargetType="Button">
                                                     <Setter Property="Content" Value="BẮT ĐẦU" />
-                                                    <Setter Property="Background" Value="#ECFDF3" />
-                                                    <Setter Property="Foreground" Value="#027A48" />
-                                                    <Setter Property="BorderBrush" Value="#ABEFC6" />
+                                                    <Setter Property="Background" Value="#12B76A" />
+                                                    <Setter Property="Foreground" Value="White" />
+                                                    <Setter Property="BorderBrush" Value="#12B76A" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding Action}" Value="STOP">
                                                             <Setter Property="Content" Value="DỪNG" />
-                                                            <Setter Property="Background" Value="#FEF3F2" />
-                                                            <Setter Property="Foreground" Value="#B42318" />
-                                                            <Setter Property="BorderBrush" Value="#FECDCA" />
+                                                            <Setter Property="Background" Value="#D92D20" />
+                                                            <Setter Property="Foreground" Value="White" />
+                                                            <Setter Property="BorderBrush" Value="#D92D20" />
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding Action}" Value="WARNING">
                                                             <Setter Property="Content" Value="CẢNH BÁO" />
-                                                            <Setter Property="Background" Value="#FFFAEB" />
-                                                            <Setter Property="Foreground" Value="#B54708" />
-                                                            <Setter Property="BorderBrush" Value="#FEDF89" />
+                                                            <Setter Property="Background" Value="#F79009" />
+                                                            <Setter Property="Foreground" Value="White" />
+                                                            <Setter Property="BorderBrush" Value="#F79009" />
                                                         </DataTrigger>
                                                         <Trigger Property="IsMouseOver" Value="True">
                                                             <Setter Property="Opacity" Value="0.82" />
